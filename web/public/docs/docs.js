@@ -22,11 +22,15 @@ function example(schema) {
   return { array: s.items ? [example(s.items)] : [], object: {}, string: '', integer: 1, number: 1.5, boolean: true }[one(s.type)] ?? null
 }
 const names = { string: 'рядок', integer: 'ціле число', number: 'число', boolean: 'так або ні', array: 'список', object: 'об’єкт' }
-const kind = (s) => (s.enum ? s.enum.map((v) => JSON.stringify(v)).join(', ') : names[one(s.type)] ?? 'об’єкт') + ([s.type].flat().includes('null') ? ' або null' : '')
+const kind = (s) => (s.const !== undefined ? JSON.stringify(s.const) : s.enum ? s.enum.map((v) => JSON.stringify(v)).join(', ') : names[one(s.type)] ?? 'об’єкт') + ([s.type].flat().includes('null') || choice(s)?.some((v) => v.type === 'null') ? ' або null' : '')
+/** What the value may be: one of several things. */
+function choice(s) { return s.oneOf ?? s.anyOf }
 
 function fields(schema, before = '', deep = 0) {
   const s = see(schema) ?? {}
   if (one(s.type) === 'array') return fields(s.items, `${before}[]`, deep)
+  const ways = choice(s)?.map(see).filter((v) => v.type !== 'null')
+  if (ways) return ways.flatMap((v) => [...(ways.length > 1 && v.title ? [[`${before}: ${v.title}`, 'один із варіантів', v.description ?? '']] : []), ...fields(v, before, deep)])
   const all = s.allOf ? Object.assign({}, ...s.allOf.map((p) => see(p).properties)) : s.properties
   if (!all || deep > 3) return []
   return Object.entries(all).flatMap(([k, v]) => {
@@ -47,12 +51,14 @@ function samples(verb, path, op) {
   const body = see(op.requestBody)?.content?.['application/json']
   const json = body ? JSON.stringify(body.example ?? example(body.schema), null, 2) : ''
   const secret = op.security?.some((s) => 'key' in s)
+  const cookie = !secret && op.security?.map((s) => doc.components.securitySchemes[Object.keys(s)[0]]).find((s) => s.in === 'cookie')?.name
+  const own = params(op).filter((p) => p.in === 'header').map((p) => [p.name, p.example ?? example(p.schema)])
   const V = verb.toUpperCase()
   const python = json.replace(/\btrue\b/g, 'True').replace(/\bfalse\b/g, 'False').replace(/\bnull\b/g, 'None')
   return {
-    curl: [`curl ${verb === 'get' ? '' : `-X ${V} `}'${url}'`, secret && `-H "Authorization: Bearer $KEY"`, json && `-H 'Content-Type: application/json'`, json && `-d '${json.replaceAll("'", "'\\''")}'`].filter(Boolean).join(' \\\n  '),
-    JavaScript: `const answer = await fetch('${url}'${verb === 'get' && !secret ? '' : `, {${[verb !== 'get' && `\n  method: '${V}',`, (secret || json) && `\n  headers: { ${[secret && 'Authorization: `Bearer ${KEY}`', json && `'Content-Type': 'application/json'`].filter(Boolean).join(', ')} },`, json && `\n  body: JSON.stringify(${json.replaceAll('\n', '\n  ')}),`].filter(Boolean).join('')}\n}`})\nif (!answer.ok) throw new Error((await answer.text()) || answer.statusText)\n${answers(op) ? 'console.log(await answer.json())' : 'console.log(answer.status)'}`,
-    Python: `import httpx\n\nanswer = httpx.${verb === 'delete' ? 'delete' : verb}(\n    '${url}',${secret ? `\n    headers={'Authorization': f'Bearer {KEY}'},` : ''}${json ? `\n    json=${python.replaceAll('\n', '\n    ')},` : ''}\n)\nanswer.raise_for_status()\nprint(${answers(op) ? 'answer.json()' : 'answer.status_code'})`,
+    curl: [`curl ${verb === 'get' ? '' : `-X ${V} `}'${url}'`, secret && `-H "Authorization: Bearer $KEY"`, cookie && `-b "${cookie}=$COOKIE"`, ...own.map(([k, v]) => `-H '${k}: ${v}'`), json && `-H 'Content-Type: application/json'`, json && `-d '${json.replaceAll("'", "'\\''")}'`].filter(Boolean).join(' \\\n  '),
+    JavaScript: `const answer = await fetch('${url}'${verb === 'get' && !secret && !own.length ? '' : `, {${[verb !== 'get' && `\n  method: '${V}',`, (secret || json || own.length) && `\n  headers: { ${[secret && 'Authorization: `Bearer ${KEY}`', ...own.map(([k, v]) => `'${k}': '${v}'`), json && `'Content-Type': 'application/json'`].filter(Boolean).join(', ')} },`, json && `\n  body: JSON.stringify(${json.replaceAll('\n', '\n  ')}),`].filter(Boolean).join('')}\n}`})\nif (!answer.ok) throw new Error((await answer.text()) || answer.statusText)\n${answers(op) ? 'console.log(await answer.json())' : 'console.log(answer.status)'}`,
+    Python: `import httpx\n\nanswer = httpx.${verb === 'delete' ? 'delete' : verb}(\n    '${url}',${secret || own.length ? `\n    headers={${[secret && "'Authorization': f'Bearer {KEY}'", ...own.map(([k, v]) => `'${k}': '${v}'`)].filter(Boolean).join(', ')}},` : ''}${cookie ? `\n    cookies={'${cookie}': COOKIE},` : ''}${json ? `\n    json=${python.replaceAll('\n', '\n    ')},` : ''}\n)\nanswer.raise_for_status()\nprint(${answers(op) ? 'answer.json()' : 'answer.status_code'})`,
   }
 }
 const params = (op) => (op.parameters ?? []).map(see)
@@ -74,10 +80,18 @@ function code(all) {
   return $('div', { className: 'code' }, $('div', { className: 'tabs' }, $('span', { role: 'tablist', 'aria-label': 'Приклад' }, ...tabs), copy), pre)
 }
 
+/** Where the numbers that the server gives are needed again: a new order is at once in the field of the request that cancels it. */
+const places = []
+const give = (op, got) => {
+  for (const [to, field] of Object.entries(op['x-gives'] ?? {}))
+    for (const p of places) if (p.path.startsWith(to) && to.endsWith(`{${p.name}}`) && got?.[field] !== undefined) p.input.value = got[field]
+}
+
 /** Sends a real request, when the page is opened from a running server. */
 function attempt(verb, path, op) {
   if (!alive || op['x-stream']) return null
-  const inputs = params(op).filter((p) => p.in !== 'header').map((p) => [p, $('input', { value: p.example ?? (p.required ? example(p.schema) : '') })])
+  const inputs = params(op).map((p) => [p, $('input', { value: p.example ?? (p.required ? example(p.schema) : '') })])
+  for (const [p, input] of inputs) if (p.in === 'path') places.push({ path, name: p.name, input })
   const body = see(op.requestBody)?.content?.['application/json']
   const text = body && $('textarea', { rows: 6, 'aria-label': 'Тіло запиту', value: JSON.stringify(body.example ?? example(body.schema), null, 2) })
   const out = $('div', { className: 'answer', role: 'status' })
@@ -89,10 +103,14 @@ function attempt(verb, path, op) {
     go.disabled = true
     const from = performance.now()
     try {
-      const r = await fetch(url, { method: verb.toUpperCase(), headers: { ...(key && op.security?.length ? { Authorization: `Bearer ${key}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}) }, body: text?.value })
+      const r = await fetch(url, { method: verb.toUpperCase(), headers: { ...Object.fromEntries(inputs.filter(([p, i]) => p.in === 'header' && i.value).map(([p, i]) => [p.name, i.value])), ...(key && op.security?.some((s) => 'key' in s) ? { Authorization: `Bearer ${key}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}) }, body: text?.value })
       const got = await r.text()
       let shown = got
-      try { shown = JSON.stringify(JSON.parse(got), null, 2) } catch { /* not JSON */ }
+      try {
+        const read = JSON.parse(got)
+        shown = JSON.stringify(read, null, 2)
+        if (r.ok) give(op, read)
+      } catch { /* not JSON */ }
       out.replaceChildren($('p', { className: r.ok ? 'ok' : 'bad' }, `${r.status} ${r.statusText}, ${Math.round(performance.now() - from)} мс`), ...(shown ? [$('div', { className: 'code' }, $('pre', { tabIndex: 0, 'aria-label': 'Відповідь' }, shown.slice(0, 20000)))] : []))
     } catch (e) {
       out.replaceChildren($('p', { className: 'bad' }, `Сервер не відповів: ${e.message}`))
@@ -108,15 +126,16 @@ function card(verb, path, op) {
   const wrong = Object.entries(op.responses).filter(([c]) => c >= 400)
   return $('article', { id: op.operationId },
     $('h3', {}, op.summary),
-    $('p', { className: 'path' }, $('span', { className: `verb ${verb}` }, op['x-stream'] ? 'WS' : verb.toUpperCase()), path),
+    $('p', { className: 'path' }, $('span', { className: `verb ${verb}` }, op['x-stream'] ? (good(op)[0] === '101' ? 'WS' : 'SSE') : verb.toUpperCase()), path),
     op.description ? $('p', { className: 'lead', style: 'margin: 0' }, op.description) : null,
-    op.security?.length ? $('p', { className: 'soft' }, op.security.flatMap(Object.keys).map((name) => doc.components.securitySchemes[name].description).join(' ')) : null,
+    op.security?.length ? $('p', { className: 'soft' }, op.security.map((s) => doc.components.securitySchemes[Object.keys(s)[0]].description).join(' ')) : null,
     params(op).length ? table(params(op).map((p) => [p.name, `${kind(see(p.schema))}${p.required ? '' : ', не обов’язково'}`, p.description ?? ''])) : null,
     body ? $('details', {}, $('summary', {}, 'Поля запиту'), table(fields(body.schema))) : null,
-    op['x-stream'] ? code(op['x-stream']) : code(samples(verb, path, op)),
-    $('p', {}, $('b', {}, good(op)[0]), ` ${see(good(op)[1]).description}`),
+    op['x-stream'] ? code(op['x-stream']) : code(op['x-samples'] ?? samples(verb, path, op)),
+    ...Object.entries(op.responses).filter(([c]) => c < 400).map(([c, r]) => $('p', {}, $('b', {}, c), ` ${see(r).description}`)),
     back ? code({ Відповідь: JSON.stringify(back.example ?? example(back.schema), null, 2) }) : null,
     back && fields(back.schema).length ? $('details', {}, $('summary', {}, 'Поля відповіді'), table(fields(back.schema))) : null,
+    ...(op['x-messages'] ?? []).map((m) => $('details', {}, $('summary', {}, $('code', {}, m.name), ` ${m.description}`), code({ [m.from === 'client' ? 'Ви надсилаєте' : 'Надсилає сервер']: JSON.stringify(m.example ?? example(m.schema), null, 2) }), table(fields(m.schema)))),
     wrong.length ? $('details', {}, $('summary', {}, 'Помилки'), table(wrong.map(([c, r]) => [c, '', see(r).description]))) : null,
     attempt(verb, path, op))
 }
