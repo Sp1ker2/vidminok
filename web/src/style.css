@@ -1,0 +1,23 @@
+:root {
+  color-scheme: light dark;
+  --field: light-dark(#a50f34, #6b0a24); --deep: light-dark(#3d0615, #22040d); --sun: #ffd447;
+  --back: light-dark(#fff, #16080c); --second: light-dark(#fbe9ed, #240d14); --paper: light-dark(#fff, #311720);
+  --ink: light-dark(#1d1014, #f8ecef); --soft: light-dark(#6d4f58, #cba9b3); --line: light-dark(#e3c3cb, #59323e);
+  --accent: light-dark(#a50f34, #ff8fa8); --bad: light-dark(#9c1230, #ff9fb3);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 17px/1.55 'Geologica Variable', system-ui, sans-serif; overflow-x: clip; }
+.band { padding: clamp(30px, 5vw, 68px) max(5vw, 16px, calc((100vw - 1400px) / 2)); }
+h1, h2, p { margin: 0; }
+h2 { font-size: clamp(27px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -.025em; font-weight: 700; max-width: 22em; text-wrap: balance; }
+a { color: var(--accent); text-underline-offset: 3px; }
+button, input, textarea { font: inherit; }
+button, .go { display: inline-block; min-height: 44px; padding: 9px 18px; border: 2px solid var(--line); border-radius: 12px; background: none; color: inherit; cursor: pointer; }
+button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--back); }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: .5; cursor: default; }
+.go { background: var(--field); border-color: var(--field); color: #fff; text-decoration: none; font-weight: 600; }
+.bad { color: var(--bad); }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
