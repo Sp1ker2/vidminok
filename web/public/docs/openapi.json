@@ -1,0 +1,715 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API Відмінок",
+    "version": "1.0.0",
+    "description": "Відмінює українські імена, підбирає слово до числа й пише суми словами.\n\nВідповіді в JSON. Помилка завжди має вигляд {\"error\": {\"code\", \"message\"}}: code для програми, message для людини.\n\nБез ключа 60 запитів за хвилину з однієї адреси, з ключем 600. Скільки лишилося, видно в заголовку RateLimit-Remaining. Далі відповідь 429, а в Retry-After сказано, скільки секунд чекати.\n\nІмена сервер не зберігає й не записує в журнал.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8250",
+      "description": "Проєкт, запущений у себе"
+    }
+  ],
+  "x-alive": "/healthz",
+  "x-accent": "light-dark(#a50f34, #ff8fa8)",
+  "x-key": {
+    "text": "Ключ не обов’язковий: з ним 600 запитів за хвилину замість 60.",
+    "steps": [
+      {
+        "path": "/v1/keys",
+        "take": "key"
+      }
+    ]
+  },
+  "tags": [
+    {
+      "name": "Імена",
+      "description": "Порядок слів неважливий: «Марія Коваленко» і «Коваленко Марія Іванівна» він розбере сам."
+    },
+    {
+      "name": "Числа",
+      "description": "Слово до числа, число словами й сума для документів."
+    },
+    {
+      "name": "Ключі",
+      "description": "Ключ не обов’язковий: він лише піднімає межу запитів."
+    }
+  ],
+  "paths": {
+    "/v1/name": {
+      "get": {
+        "operationId": "name",
+        "tags": [
+          "Імена"
+        ],
+        "summary": "Відмінити ім’я",
+        "description": "Рід визначається за по батькові, іменем і прізвищем. Якщо за ними не видно (Саша Мельник), сервер не вгадує, а відповідає 422 з кодом unknown_gender.",
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "full",
+            "in": "query",
+            "required": true,
+            "description": "Ім’я, прізвище чи по батькові, до 100 символів",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Марія Коваленко"
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "required": false,
+            "description": "m чоловік, f жінка. Потрібно, лише коли з імені не видно",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "m",
+                "f"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ім’я в усіх відмінках.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Name"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/v1/names": {
+      "post": {
+        "operationId": "names",
+        "tags": [
+          "Імена"
+        ],
+        "summary": "Відмінити список",
+        "description": "Від 1 до 100 імен. Помилка в одному рядку не зупиняє інші: у нього name порожнє, а в error написано чому.",
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "names"
+                ],
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "full"
+                      ],
+                      "properties": {
+                        "full": {
+                          "type": "string",
+                          "description": "Ім’я, прізвище чи по батькові",
+                          "example": "Марія Коваленко"
+                        },
+                        "gender": {
+                          "type": "string",
+                          "description": "m, f або не вказуйте"
+                        }
+                      }
+                    },
+                    "description": "Імена",
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                }
+              },
+              "example": {
+                "names": [
+                  {
+                    "full": "Марія Коваленко"
+                  },
+                  {
+                    "full": "Саша Мельник",
+                    "gender": "m"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Відповіді в тому самому порядку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "names"
+                  ],
+                  "properties": {
+                    "names": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "error"
+                        ],
+                        "properties": {
+                          "name": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/Name"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Порожнє, якщо сталася помилка"
+                          },
+                          "error": {
+                            "type": "string",
+                            "description": "Порожньо, якщо все гаразд",
+                            "example": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "413": {
+            "$ref": "#/components/responses/e413"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/v1/count": {
+      "get": {
+        "operationId": "count",
+        "tags": [
+          "Числа"
+        ],
+        "summary": "Слово до числа",
+        "description": "1 товар, 2 товари, 5 товарів, 11 товарів, 21 товар.",
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "n",
+            "in": "query",
+            "required": true,
+            "description": "Ціле число від 0 до 999999999999",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 21
+          },
+          {
+            "name": "one",
+            "in": "query",
+            "required": true,
+            "description": "Форма для 1",
+            "schema": {
+              "type": "string"
+            },
+            "example": "товар"
+          },
+          {
+            "name": "few",
+            "in": "query",
+            "required": true,
+            "description": "Форма для 2, 3, 4",
+            "schema": {
+              "type": "string"
+            },
+            "example": "товари"
+          },
+          {
+            "name": "many",
+            "in": "query",
+            "required": true,
+            "description": "Форма для 5 і більше",
+            "schema": {
+              "type": "string"
+            },
+            "example": "товарів"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Потрібна форма.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "form",
+                    "text"
+                  ],
+                  "properties": {
+                    "form": {
+                      "type": "string",
+                      "description": "Лише слово",
+                      "example": "товар"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "Число зі словом",
+                      "example": "21 товар"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/v1/number": {
+      "get": {
+        "operationId": "number",
+        "tags": [
+          "Числа"
+        ],
+        "summary": "Число словами",
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "n",
+            "in": "query",
+            "required": true,
+            "description": "Ціле число від 0 до 999999999999",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 21
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "required": false,
+            "description": "Рід: один (m), одна (f), одне (n)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "m",
+                "f",
+                "n"
+              ]
+            },
+            "example": "f"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Число словами.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "example": "двадцять одна"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/v1/money": {
+      "get": {
+        "operationId": "money",
+        "tags": [
+          "Числа"
+        ],
+        "summary": "Сума словами",
+        "description": "Копійки пишуться цифрами, як заведено в документах.",
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "amount",
+            "in": "query",
+            "required": true,
+            "description": "Сума, до двох цифр після коми або крапки",
+            "schema": {
+              "type": "string"
+            },
+            "example": "1250.40"
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "description": "Валюта, якщо це не гривня",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UAH",
+                "USD",
+                "EUR"
+              ]
+            },
+            "example": "UAH"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Сума словами.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "example": "одна тисяча двісті п’ятдесят гривень 40 копійок"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/v1/keys": {
+      "post": {
+        "operationId": "createKey",
+        "tags": [
+          "Ключі"
+        ],
+        "summary": "Отримати ключ",
+        "description": "Без реєстрації й пошти. Діє рік. До 5 ключів за добу з однієї адреси. Збережіть ключ: сервер його не пам’ятає.",
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "Ключ у полі key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "key",
+                    "id",
+                    "expiresAt",
+                    "perMinute"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Сам ключ",
+                      "example": "vid_Zk3x..."
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "Номер ключа: за ним ключ можна відкликати",
+                      "example": "9f1c02aa7be4d310"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Діє до",
+                      "example": "2027-12-30T09:15:00Z"
+                    },
+                    "perMinute": {
+                      "type": "integer",
+                      "description": "Запитів за хвилину",
+                      "example": 600
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Для програми",
+                "example": "unknown_gender"
+              },
+              "message": {
+                "type": "string",
+                "description": "Для людини",
+                "example": "не видно, чоловік це чи жінка: додайте gender=m або gender=f"
+              }
+            }
+          }
+        }
+      },
+      "Name": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "family",
+          "given",
+          "patronymic",
+          "gender",
+          "greeting",
+          "cases"
+        ],
+        "properties": {
+          "family": {
+            "type": "string",
+            "description": "Прізвище або порожньо",
+            "example": "Коваленко"
+          },
+          "given": {
+            "type": "string",
+            "description": "Ім’я або порожньо",
+            "example": "Марія"
+          },
+          "patronymic": {
+            "type": "string",
+            "description": "По батькові або порожньо",
+            "example": ""
+          },
+          "gender": {
+            "type": "string",
+            "description": "Чоловік (m) чи жінка (f)",
+            "example": "f",
+            "enum": [
+              "m",
+              "f"
+            ]
+          },
+          "greeting": {
+            "type": "string",
+            "description": "Звертання для листа",
+            "example": "Шановна Маріє"
+          },
+          "cases": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "nominative",
+              "genitive",
+              "dative",
+              "accusative",
+              "instrumental",
+              "locative",
+              "vocative"
+            ],
+            "properties": {
+              "nominative": {
+                "type": "string",
+                "description": "Називний, хто?",
+                "example": "Коваленко Марія"
+              },
+              "genitive": {
+                "type": "string",
+                "description": "Родовий, кого?",
+                "example": "Коваленко Марії"
+              },
+              "dative": {
+                "type": "string",
+                "description": "Давальний, кому?",
+                "example": "Коваленко Марії"
+              },
+              "accusative": {
+                "type": "string",
+                "description": "Знахідний, кого?",
+                "example": "Коваленко Марію"
+              },
+              "instrumental": {
+                "type": "string",
+                "description": "Орудний, ким?",
+                "example": "Коваленко Марією"
+              },
+              "locative": {
+                "type": "string",
+                "description": "Місцевий, на кому?",
+                "example": "Коваленко Марії"
+              },
+              "vocative": {
+                "type": "string",
+                "description": "Кличний, звертання",
+                "example": "Коваленко Маріє"
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "e400": {
+        "description": "Це не JSON.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e401": {
+        "description": "Ключ невідомий або його термін минув.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e413": {
+        "description": "Запит більший за 64 КБ.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e422": {
+        "description": "Значення не підходить: пояснення в message.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e429": {
+        "description": "Забагато запитів: зачекайте стільки секунд, скільки вказано в Retry-After.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "key": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Ключ не обов’язковий."
+      }
+    }
+  }
+}
