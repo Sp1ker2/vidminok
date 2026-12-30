@@ -1,0 +1,10 @@
+node_modules
+dist
+test-results
+playwright-report
+.idea
+.DS_Store
+/vidminok
+/web/src/engine
+/server/cmd/server/site/*
+!/server/cmd/server/site/.keep
