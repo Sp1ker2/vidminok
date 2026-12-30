@@ -44,7 +44,7 @@ jobs:
         with: { persist-credentials: false }
       - run: docker build -t vidminok .
       - run: |
-          docker run -d --name v -p 8250:8250 --read-only --cap-drop ALL --memory 128m vidminok
+          docker run -d -p 8250:8250 --read-only --cap-drop ALL --memory 128m vidminok
           curl -fs --retry 10 --retry-connrefused --retry-delay 1 'http://localhost:8250/v1/money?amount=5' | grep 'п’ять гривень'
 
   publish: # only what has passed all the tests
