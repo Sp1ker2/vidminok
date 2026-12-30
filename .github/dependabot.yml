@@ -1,0 +1,7 @@
+version: 2
+# TypeScript 7 waits for vue-tsc: it does not work with it yet.
+updates:
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: docker, directory: /, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: npm, directory: /e2e, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: npm, directory: /web, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } }, ignore: [{ dependency-name: typescript, update-types: ["version-update:semver-major"] }] }
