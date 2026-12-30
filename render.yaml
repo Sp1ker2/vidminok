@@ -1,0 +1,14 @@
+# A free server for the API. It falls asleep after 15 minutes without requests.
+services:
+  - type: web
+    name: vidminok
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: KEY_SECRET
+        generateValue: true
+      - key: IP_HEADER # Cloudflare stands in front of Render and writes it itself
+        value: CF-Connecting-IP
