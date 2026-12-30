@@ -1,5 +1,9 @@
 # Відмінок
 
+[![CI](https://github.com/Sp1ker2/vidminok/actions/workflows/ci.yml/badge.svg)](https://github.com/Sp1ker2/vidminok/actions/workflows/ci.yml)
+
+Відкрити: **https://sp1ker2.github.io/vidminok/**
+
 API української мови. Відмінює імена, прізвища й по батькові, підбирає слово до числа, пише суми словами.
 
 ```

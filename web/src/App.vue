@@ -23,7 +23,7 @@ const percent = (n: number) => `${n.toLocaleString('uk')} %`
 <template>
   <header class="band">
     <a class="brand" href="./">Відмін<b>ок</b></a>
-    <nav aria-label="Сторінка"><a href="./docs/">Документація</a><a href="https://sp1ker2.github.io/">Інші проєкти</a></nav>
+    <nav aria-label="Сторінка"><a href="./docs/">Документація</a><a href="https://sp1ker2.github.io/">Інші проєкти</a><a href="https://github.com/Sp1ker2/vidminok">Код</a></nav>
     <button type="button" @click="turn">{{ dark ? 'Світла тема' : 'Темна тема' }}</button>
   </header>
   <main>
